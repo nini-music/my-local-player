@@ -6,6 +6,7 @@
 서버로는 아무것도 전송되지 않는 개인용 음악 플레이어입니다.
 **v2**에서는 SoundCloud · Spotify 링크를 **각 서비스의 공식 oEmbed / iframe 임베드 플레이어**로 앱 안에서 바로 재생합니다.
 **v3**에서는 「우리 노래」와 같은 디자인 패밀리(상단바 · 하단 탭 · 미니 플레이어 · 풀스크린 「지금 재생」)로 리디자인하고, **리마스터 앱 아이콘**과 **공유 임베드 목록(`shared-embeds.json`)** 을 더했습니다.
+**v3.1**에서는 SoundCloud 공식 **Widget API**를 연동해 임베드 트랙이 끝나면(`FINISH`) 현재 대기열의 다음 곡으로 **자동 전환**합니다.
 (음원 추출·리핑·프록시 없음 · 계정 · 로그인 · 광고 · 추적 없이 오프라인에서도 동작)
 
 - 라이브: https://nini-music.github.io/my-local-player/
@@ -57,6 +58,7 @@
 - 플레이리스트에 로컬 곡과 임베드 곡을 **함께 담기** (＋ 곡 추가 다중 체크 목록에도 `SC` / `SP` 배지)
 - 안내 문구: *공식 SoundCloud / Spotify 임베드 재생 · EQ/808·오프라인은 로컬 파일 전용 (Spotify는 브라우저 로그인 시 풀곡, 미로그인 시 30초 미리듣기)*
 - Spotify 플레이리스트 임베드는 「지금 재생」에서 `min(520px, 65vh)` 높이로 전체 곡 목록을 시원하게 표시
+- **자동 다음 곡 (v3.1 · SoundCloud 공식 Widget API)** — index.html 에서 `https://w.soundcloud.com/player/api.js` 를 `defer` 로 불러오고, SoundCloud iframe 을 마운트할 때 `SC.Widget(iframe)` 을 바인딩합니다. `SC.Widget.Events.FINISH` 를 받으면 현재 대기열(내 음악 전체 · 플레이리스트 · 셔플 · 반복 모드)을 존중하는 `nextTrack(true)` 으로 다음 곡으로 넘어가고, 전환 전 기존 widget 리스너를 `unbind` 합니다. `READY` 에서는 `widget.play()` 도 한 번 더 시도합니다(autoplay 거부는 조용히 무시). 오프라인·차단으로 api.js 가 없어도 `window.SC && window.SC.Widget` 가드로 앱은 그대로 동작합니다.
 
 ### 📤📥 공유 임베드 목록 (v3)
 - 저장소 루트 **`shared-embeds.json`** — `{ version, updatedAt, items: [...] }` 정형 스키마로 공식 임베드 링크 목록을 보관. 앱 실행 시 `./shared-embeds.json?t=…` 를 받아 없는 임베드를 자동 병합합니다. (Service Worker가 **network-first** 로 처리해 목록을 바꾸면 새로고침 한 번에 반영)
@@ -66,7 +68,7 @@
 ### 백업 · PWA
 - **메타데이터 백업(JSON 내보내기/가져오기)** — 플레이리스트·좋아요·곡 정보·가사.
   음원 파일 자체는 백업에 포함되지 않으며 기기에 그대로 남습니다.
-- `manifest.json` + `sw.js`(**gini-music-v3**) — 앱 셸만 캐시, `shared-embeds.json` 은 network-first, 오디오·Blob·외부 도메인(임베드) 요청은 절대 가로채지 않음
+- `manifest.json` + `sw.js`(**gini-music-v3.1**) — 앱 셸만 캐시, `shared-embeds.json` 은 network-first, 오디오·Blob·외부 도메인(임베드 · `w.soundcloud.com/player/api.js`) 요청은 절대 가로채지 않음
 - **홈 화면 설치 버튼** — `beforeinstallprompt` 실행 + iOS/Android/PC 수동 안내
 
 ## 📁 구조
@@ -75,7 +77,7 @@
 index.html        앱 마크업 · SVG 아이콘 스프라이트 · 시트/모달
 styles.css        「우리 노래」 복제판 디자인 토큰 · 4가지 컬러 테마
 app.js            IndexedDB · ID3 파서 · 재생 엔진 · EQ/FX · 비주얼라이저 · 공유 임베드 · UI 로직
-sw.js             오프라인 앱 셸 Service Worker (gini-music-v3 · shared-embeds.json network-first)
+sw.js             오프라인 앱 셸 Service Worker (gini-music-v3.1 · shared-embeds.json network-first)
 manifest.json     PWA 매니페스트
 shared-embeds.json  공유 임베드 목록 (공식 SoundCloud·Spotify 링크만, 음원 파일 없음)
 icon-192.png      앱 아이콘 (리마스터)

@@ -24,6 +24,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="stylesheet" href="./styles.css">
+<!-- SoundCloud 공식 Widget API (v3.1) — 임베드 트랙이 끝나면(FINISH) 자동으로 다음 곡으로.
+     오프라인·차단으로 로드에 실패해도 앱은 window.SC 가드로 그대로 동작합니다. -->
+<script src="https://w.soundcloud.com/player/api.js" defer></script>
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -219,7 +222,7 @@
       <section class="lib-card">
         <div class="lib-card-head"><h2>ℹ️ 정보</h2></div>
         <div class="about-row"><span>앱</span><strong>기니 뮤직</strong></div>
-        <div class="about-row"><span>버전</span><strong>v3.0</strong></div>
+        <div class="about-row"><span>버전</span><strong id="appVer">v3.1.0</strong></div>
         <div class="about-row"><span>방식</span><strong>로컬 PWA · IndexedDB · 외부 공식 임베드</strong></div>
         <button type="button" class="btn btn-ghost btn-sm btn-block danger" id="clearAllBtn">모든 곡·플리 지우기</button>
       </section>

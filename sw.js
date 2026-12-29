@@ -1,5 +1,7 @@
-/* 기니 뮤직 — 오프라인 앱 셸 Service Worker (gini-music-v3)
+/* 기니 뮤직 — 오프라인 앱 셸 Service Worker (gini-music-v3.1)
  *
+ * · [v3.1] 캐시 이름 gini-music-v3.1 — SoundCloud 공식 Widget API(w.soundcloud.com/player/api.js)는
+ *   외부 도메인이라 이 SW 가 가로채지 않는다(url.origin !== self.location.origin → 그대로 통과).
  * · [v3.0.1] 셸 설치 시 cache:'reload' 로 받아 GitHub Pages HTTP 캐시(10분)의 옛 CSS·JS가
  *   새 캐시에 들어가지 않게 한다. (v2 → v3 첫 업그레이드 화면 섞임 방지)
  * · 앱 셸(HTML·CSS·JS·manifest·아이콘·shared-embeds.json)만 캐시한다.
@@ -10,7 +12,7 @@
  * · 페이지 이동(navigation)은 network-first, 오프라인이면 캐시된 셸.
  * · 정적 셸 자산은 cache-first.
  */
-var CACHE_NAME = 'gini-music-v3';
+var CACHE_NAME = 'gini-music-v3.1';
 var SHELL = [
   './',
   './index.html',

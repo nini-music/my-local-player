@@ -2,9 +2,11 @@
  * 기니 뮤직 — 완전 로컬·프라이빗 뮤직 플레이어 (PWA)
  * · 음원 파일은 IndexedDB(이 브라우저)에만 저장 — 서버 전송 없음
  * · 단일 <audio> 요소 전환 · MediaSession · 지연 WebAudio EQ/FX · PWA 오프라인 셸
+ * · v3.1.0 — SoundCloud 공식 Widget API(FINISH)로 임베드 트랙이 끝나면 현재 대기열의 다음 곡으로 자동 전환
  */
 (function () {
   'use strict';
+  const APP_VERSION = 'v3.1.0'; // 표시 버전 — sw.js CACHE_NAME('gini-music-v3.1')과 함께 올린다
 
   /* =========================================================
    * 0. 유틸
@@ -503,12 +505,82 @@
     )) || null;
   }
 
+  /* ---------------------------------------------------------
+   * v3.1 SoundCloud 공식 Widget API — 임베드 트랙이 끝나면 자동으로 다음 곡
+   *  · https://w.soundcloud.com/player/api.js (index.html 에서 defer 로드)
+   *  · 오프라인·차단으로 api.js 가 없으면 window.SC 가드로 조용히 건너뛴다
+   *  · READY 에서 widget.play() 를 한 번 더 시도 (autoplay 거부는 조용히 무시)
+   *  · FINISH 를 받으면 현재 대기열(전체·플리·셔플·반복)을 존중하는 nextTrack(true) 호출
+   * ------------------------------------------------------- */
+  let scWidget = null;
+  let scWidgetFrame = null;
+
+  function scWidgetApiReady() {
+    return !!(window.SC && typeof window.SC.Widget === 'function' && window.SC.Widget.Events);
+  }
+
+  /* 기존 widget 리스너 정리 — iframe 을 지우기 전에 호출 */
+  function unbindScWidget() {
+    const w = scWidget;
+    scWidget = null;
+    scWidgetFrame = null;
+    if (!w) return;
+    try {
+      const Ev = window.SC && window.SC.Widget && window.SC.Widget.Events;
+      if (Ev && typeof w.unbind === 'function') {
+        w.unbind(Ev.FINISH);
+        w.unbind(Ev.READY);
+      }
+    } catch (e) { console.warn('SC widget unbind 실패', e); }
+  }
+
+  function bindScWidget(iframe, t, wantPlay) {
+    if (!scWidgetApiReady()) return;
+    try {
+      const Ev = window.SC.Widget.Events;
+      const widget = window.SC.Widget(iframe);
+      scWidget = widget;
+      scWidgetFrame = iframe;
+      widget.bind(Ev.READY, function () {
+        if (scWidget !== widget || scWidgetFrame !== iframe) return;
+        if (!wantPlay) return;
+        try {
+          const ret = widget.play();
+          if (ret && typeof ret.catch === 'function') ret.catch(function () {});
+        } catch (e) { /* 브라우저 autoplay 정책 거부 등은 조용히 무시 */ }
+      });
+      widget.bind(Ev.FINISH, function () {
+        if (scWidget !== widget || scWidgetFrame !== iframe) return;
+        if (state.currentId !== t.id) return;
+        handleExtFinish();
+      });
+    } catch (e) {
+      console.warn('SC widget bind 실패', e);
+    }
+  }
+
+  /* SoundCloud 임베드 트랙이 끝(FINISH)났을 때 — 로컬 <audio> ended 와 같은 규칙 */
+  function handleExtFinish() {
+    const t = state.trackMap.get(state.currentId);
+    if (state.sleep.endOfTrack) {
+      state.sleep.endOfTrack = false;
+      clearSleep(false);
+      toast('취침 타이머 — 곡이 끝나서 재생을 멈췄어요');
+      updateSleepUI();
+      return;
+    }
+    if (t) { t.lastPlayedAt = Date.now(); idbPut('tracks', t).catch(() => {}); }
+    nextTrack(true);
+  }
+
   /* 공식 iframe 마운트 — 하단 미니 ↔ 지금 재생 도크 (같은 iframe 을 CSS 로만 이동) */
   let extFrameEl = null;
   function mountExtFrame(t, autoplay) {
     const wrap = $('extFrameWrap');
     const dock = $('extDock');
     if (!wrap || !dock || !isExtTrack(t)) return;
+    /* v3.1: 이전 widget 리스너를 먼저 정리한 뒤 iframe 교체 */
+    unbindScWidget();
     wrap.innerHTML = '';
     const iframe = document.createElement('iframe');
     iframe.className = 'ext-frame';
@@ -526,6 +598,8 @@
     }
     wrap.appendChild(iframe);
     extFrameEl = iframe;
+    /* v3.1: SoundCloud 공식 Widget API 바인딩 — FINISH → 자동 다음 곡, READY → widget.play() */
+    if (t.source === 'soundcloud') bindScWidget(iframe, t, autoplay !== false);
     dock.hidden = false;
     dock.classList.toggle('is-spotify', t.source === 'spotify');
     dock.classList.toggle('is-spotify-long', t.source === 'spotify' && t.extType !== 'track');
@@ -542,6 +616,7 @@
     document.body.classList.toggle('ext-spotify', t.source === 'spotify');
   }
   function unmountExtFrame() {
+    unbindScWidget();
     const wrap = $('extFrameWrap');
     if (wrap) wrap.innerHTML = '';
     extFrameEl = null;
@@ -1188,7 +1263,11 @@
     }
     let ni = state.qi + 1;
     if (ni >= state.queue.length) {
-      if (auto && state.settings.repeat === 'off') { audio.pause(); return; }
+      if (auto && state.settings.repeat === 'off') {
+        audio.pause();
+        try { if (scWidget) scWidget.pause(); } catch (e) {}
+        return;
+      }
       if (state.settings.shuffle) shuffleArr(state.queue);
       ni = 0;
     }
@@ -3054,6 +3133,7 @@
     state.qi = -1;
 
     applyTheme(state.settings.theme || 'hiphop');
+    if ($('appVer')) $('appVer').textContent = APP_VERSION;
     bindEvents();
     bindMediaSession();
     refreshAll();
