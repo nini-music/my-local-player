@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "기니 뮤직",
+  "short_name": "기니 뮤직",
+  "description": "내 폰에 담은 음원만으로 듣는 완전 로컬·프라이빗 뮤직 플레이어 — 음원 파일은 이 기기 브라우저에만 저장됩니다",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0b0d10",
+  "background_color": "#0b0d10",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
