@@ -1,12 +1,14 @@
-/* 기니 뮤직 — 오프라인 앱 셸 Service Worker (gini-music-v2)
+/* 기니 뮤직 — 오프라인 앱 셸 Service Worker (gini-music-v3)
  *
- * · 앱 셸(HTML·CSS·JS·manifest·아이콘)만 캐시한다.
+ * · 앱 셸(HTML·CSS·JS·manifest·아이콘·shared-embeds.json)만 캐시한다.
+ * · shared-embeds.json(공유 임베드 목록)은 network-first — 온라인이면 최신 목록을 받아
+ *   캐시도 갱신하고, 오프라인이면 캐시된 목록을 돌려준다. 새로고침 한 번에 최신 반영.
  * · 오디오/비디오 요청, Range 요청, blob:·data: URL, 외부 도메인(SoundCloud·Spotify 임베드 등)은
- *   절대 가로채지 않는다. (음원은 IndexedDB → blob URL 로 재생되므로 네트워크를 타지 않는다)
+ *   절대 가로채지 않는다. (임베드 iframe·oEmbed 는 사이트 기본 동작 그대로)
  * · 페이지 이동(navigation)은 network-first, 오프라인이면 캐시된 셸.
  * · 정적 셸 자산은 cache-first.
  */
-var CACHE_NAME = 'gini-music-v2';
+var CACHE_NAME = 'gini-music-v3';
 var SHELL = [
   './',
   './index.html',
@@ -14,8 +16,10 @@ var SHELL = [
   './app.js',
   './manifest.json',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './shared-embeds.json'
 ];
+var SHARED_EMBEDS = './shared-embeds.json';
 var AUDIO_RE = /\.(mp3|m4a|mp4|aac|wav|flac|ogg|oga|opus|weba|webm)$/i;
 
 self.addEventListener('install', function (event) {
@@ -34,6 +38,10 @@ self.addEventListener('activate', function (event) {
   );
 });
 
+function isSharedEmbeds(url) {
+  return /\/shared-embeds\.json$/i.test(url.pathname);
+}
+
 self.addEventListener('fetch', function (event) {
   var request = event.request;
   if (request.method !== 'GET') return;
@@ -48,6 +56,24 @@ self.addEventListener('fetch', function (event) {
   var dest = request.destination;
   if (dest === 'audio' || dest === 'video' || dest === 'track') return;
   if (AUDIO_RE.test(url.pathname)) return;
+
+  /* 공유 임베드 목록: network-first (최신을 받아 캐시 갱신, 오프라인이면 캐시 폴백) */
+  if (isSharedEmbeds(url)) {
+    event.respondWith(
+      fetch(request, { cache: 'no-store' }).then(function (res) {
+        if (res && res.ok) {
+          var copy = res.clone();
+          caches.open(CACHE_NAME).then(function (c) { c.put(SHARED_EMBEDS, copy); }).catch(function () {});
+        }
+        return res;
+      }).catch(function () {
+        return caches.match(SHARED_EMBEDS, { ignoreSearch: true }).then(function (cached) {
+          return cached || new Response('{"version":1,"items":[]}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+        });
+      })
+    );
+    return;
+  }
 
   /* 페이지 이동: network-first → 오프라인 캐시 폴백 */
   if (request.mode === 'navigate') {

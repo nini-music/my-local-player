@@ -5,6 +5,7 @@
 음원 파일(MP3 · M4A · WAV · FLAC · OGG · AAC)을 올리면 브라우저의 **IndexedDB**에만 저장되고,
 서버로는 아무것도 전송되지 않는 개인용 음악 플레이어입니다.
 **v2**에서는 SoundCloud · Spotify 링크를 **각 서비스의 공식 oEmbed / iframe 임베드 플레이어**로 앱 안에서 바로 재생합니다.
+**v3**에서는 「우리 노래」와 같은 디자인 패밀리(상단바 · 하단 탭 · 미니 플레이어 · 풀스크린 「지금 재생」)로 리디자인하고, **리마스터 앱 아이콘**과 **공유 임베드 목록(`shared-embeds.json`)** 을 더했습니다.
 (음원 추출·리핑·프록시 없음 · 계정 · 로그인 · 광고 · 추적 없이 오프라인에서도 동작)
 
 - 라이브: https://nini-music.github.io/my-local-player/
@@ -47,33 +48,39 @@
 - **＋ 외부 링크 추가 (사클 / 스포티파이)** — SoundCloud 트랙(`https://soundcloud.com/...`)이나 Spotify `track` · `album` · `playlist`(선택적 `/intl-ko/` 접두사) 링크를 붙여 넣으면 **공식 oEmbed**로 제목·아티스트·커버·공식 플레이어 주소를 자동으로 가져옵니다. oEmbed가 실패하면 제목·아티스트를 직접 입력해 폴백.
   - SoundCloud → `https://w.soundcloud.com/player/?url=…api.soundcloud.com/tracks/<id>…`
   - Spotify → `https://open.spotify.com/embed/<type>/<id>?utm_source=generator&theme=0`
-- **기본 임베드 4개** (첫 실행 시 자동 포함, 삭제하면 다시 자동 추가되지 않음)
+- **기본 임베드 4개** — 저장소 루트의 **`shared-embeds.json`** 에서 불러와 자동 병합(오프라인이면 내장 기본값 폴백, 삭제하면 `sc_removed_ids` 플래그로 다시 자동 추가되지 않음)
   - ☁ `한번더!` — VINXEN (SoundCloud)
   - ☁ `14. 우울함의 손을 잡고서` — VINXEN (SoundCloud)
   - ☁ `속이 좁아 미안해` — VINXEN (SoundCloud)
-  - 🟢 `세` — Spotify 플레이리스트 (`0kedPZofh0gHZrj6i9RVjk`)
+  - 🟢 `ㅤ` — Spotify 플레이리스트 (`0kedPZofh0gHZrj6i9RVjk`, 표시 이름 U+3164 / 예전 `세` 로 저장된 트랙은 자동으로 `ㅤ` 로 갱신)
 - 목록·플리에 **`SC` / `SP` 배지**로 표시. 누르면 로컬 `<audio>`·다른 임베드 iframe을 정지/언마운트하고 **하단 미니 임베드 도크**와 **풀스크린 「지금 재생」**에 **공식 iframe 플레이어**를 띄워 앱 안에서 그대로 재생합니다. (같은 iframe을 CSS로만 옮겨 재생이 끊기지 않음)
 - 플레이리스트에 로컬 곡과 임베드 곡을 **함께 담기** (＋ 곡 추가 다중 체크 목록에도 `SC` / `SP` 배지)
 - 안내 문구: *공식 SoundCloud / Spotify 임베드 재생 · EQ/808·오프라인은 로컬 파일 전용 (Spotify는 브라우저 로그인 시 풀곡, 미로그인 시 30초 미리듣기)*
 - Spotify 플레이리스트 임베드는 「지금 재생」에서 `min(520px, 65vh)` 높이로 전체 곡 목록을 시원하게 표시
 
+### 📤📥 공유 임베드 목록 (v3)
+- 저장소 루트 **`shared-embeds.json`** — `{ version, updatedAt, items: [...] }` 정형 스키마로 공식 임베드 링크 목록을 보관. 앱 실행 시 `./shared-embeds.json?t=…` 를 받아 없는 임베드를 자동 병합합니다. (Service Worker가 **network-first** 로 처리해 목록을 바꾸면 새로고침 한 번에 반영)
+- **보관함 › ☁️ 사클 · 스포티파이 임베드** 카드와 **＋ 외부 링크 추가** 시트의 **`📤 공유 목록 내보내기`**(JSON 복사 + `gini-shared-embeds-YYYY-MM-DD.json` 다운로드) · **`📥 공유 목록 가져오기`**(JSON 파일 선택) 버튼으로 친구와 공식 임베드 목록을 주고받습니다.
+- **MP3 등 음원 파일은 절대 포함되지 않습니다** — 내보내는 항목은 `id · source · title · artist · sourceUrl · embedSrc · artworkUrl · extId · extType` 뿐이며, 가져올 때도 공식 호스트(`w.soundcloud.com/player/`, `open.spotify.com/embed/`)만 허용합니다.
+
 ### 백업 · PWA
 - **메타데이터 백업(JSON 내보내기/가져오기)** — 플레이리스트·좋아요·곡 정보·가사.
   음원 파일 자체는 백업에 포함되지 않으며 기기에 그대로 남습니다.
-- `manifest.json` + `sw.js`(**gini-music-v2**) — 앱 셸만 캐시, 오디오·Blob·외부 도메인(임베드) 요청은 절대 가로채지 않음
+- `manifest.json` + `sw.js`(**gini-music-v3**) — 앱 셸만 캐시, `shared-embeds.json` 은 network-first, 오디오·Blob·외부 도메인(임베드) 요청은 절대 가로채지 않음
 - **홈 화면 설치 버튼** — `beforeinstallprompt` 실행 + iOS/Android/PC 수동 안내
 
 ## 📁 구조
 
 ```
-index.html      앱 마크업 · SVG 아이콘 스프라이트 · 시트/모달
-styles.css      다크 힙합 무드 스타일 · 4가지 컬러 테마
-app.js          IndexedDB · ID3 파서 · 재생 엔진 · EQ/FX · 비주얼라이저 · UI 로직
-sw.js           오프라인 앱 셸 Service Worker (gini-music-v2)
-manifest.json   PWA 매니페스트
-icon-192.png    앱 아이콘
-icon-512.png    앱 아이콘
-.nojekyll       GitHub Pages Jekyll 비활성화
+index.html        앱 마크업 · SVG 아이콘 스프라이트 · 시트/모달
+styles.css        「우리 노래」 복제판 디자인 토큰 · 4가지 컬러 테마
+app.js            IndexedDB · ID3 파서 · 재생 엔진 · EQ/FX · 비주얼라이저 · 공유 임베드 · UI 로직
+sw.js             오프라인 앱 셸 Service Worker (gini-music-v3 · shared-embeds.json network-first)
+manifest.json     PWA 매니페스트
+shared-embeds.json  공유 임베드 목록 (공식 SoundCloud·Spotify 링크만, 음원 파일 없음)
+icon-192.png      앱 아이콘 (리마스터)
+icon-512.png      앱 아이콘 (리마스터)
+.nojekyll         GitHub Pages Jekyll 비활성화
 ```
 
 > 이 저장소에는 **어떤 음원 파일도 포함되어 있지 않습니다.** 코드·아이콘·문서만 있습니다.

@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-29T16:45:03.000Z",
+  "app": "gini-music",
+  "note": "기니 뮤직 공유 임베드 목록 — SoundCloud·Spotify 공식 임베드 링크만 담겨 있어요. MP3 음원 파일은 포함되지 않습니다.",
+  "items": [
+    {
+      "id": "sc-default-hanbeondeo",
+      "source": "soundcloud",
+      "title": "한번더!",
+      "artist": "VINXEN",
+      "sourceUrl": "https://soundcloud.com/kiff_vincentius/nyyuhxpriytw",
+      "embedSrc": "https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F866089297&color=%231ed760&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&visual=true",
+      "artworkUrl": "https://i1.sndcdn.com/artworks-McVQ8vZTeR4ygu8k-siEuxA-t500x500.jpg",
+      "extId": "866089297",
+      "extType": ""
+    },
+    {
+      "id": "sc-default-woolwool",
+      "source": "soundcloud",
+      "title": "14. 우울함의 손을 잡고서",
+      "artist": "VINXEN",
+      "sourceUrl": "https://soundcloud.com/kiff_vincentius/exee7e1e3yr1",
+      "embedSrc": "https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F611686743&color=%231ed760&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&visual=true",
+      "artworkUrl": "",
+      "extId": "611686743",
+      "extType": ""
+    },
+    {
+      "id": "sc-default-sokjjaba",
+      "source": "soundcloud",
+      "title": "속이 좁아 미안해",
+      "artist": "VINXEN",
+      "sourceUrl": "https://soundcloud.com/kiff_vincentius/fsgswtsxhyif",
+      "embedSrc": "https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F706090156&color=%231ed760&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&visual=true",
+      "artworkUrl": "https://i1.sndcdn.com/artworks-000627696076-b6lbjg-t500x500.jpg",
+      "extId": "706090156",
+      "extType": ""
+    },
+    {
+      "id": "sp-default-se",
+      "source": "spotify",
+      "title": "ㅤ",
+      "artist": "Spotify 플레이리스트",
+      "sourceUrl": "https://open.spotify.com/playlist/0kedPZofh0gHZrj6i9RVjk",
+      "embedSrc": "https://open.spotify.com/embed/playlist/0kedPZofh0gHZrj6i9RVjk?utm_source=generator&theme=0",
+      "artworkUrl": "https://mosaic.scdn.co/300/ab67616d00001e022e60c813d04d2de52a7568e3ab67616d00001e023727747677b081c7d8c126f2ab67616d00001e02400c4b48052c255cb31d11a2ab67616d00001e02b11606d89d1fa2b48259e24f",
+      "extId": "0kedPZofh0gHZrj6i9RVjk",
+      "extType": "playlist"
+    }
+  ]
+}

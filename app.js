@@ -127,7 +127,8 @@
     listIds: {},
     ab: { a: null, b: null },
     sleep: { endsAt: 0, endOfTrack: false, timer: 0 },
-    deferredPrompt: null
+    deferredPrompt: null,
+    sharedMeta: { source: '', updatedAt: '', count: 0, added: 0, migrated: 0, skippedRemoved: 0 }
   };
 
   const saveSettings = debounce(() => {
@@ -357,7 +358,7 @@
     },
     {
       id: 'sp-default-se', source: 'spotify',
-      title: '세', artist: 'Spotify 플레이리스트',
+      title: '\u3164', artist: 'Spotify 플레이리스트', // U+3164 한글 채움 문자 — Spotify 플레이리스트 표시 이름
       sourceUrl: 'https://open.spotify.com/playlist/0kedPZofh0gHZrj6i9RVjk',
       embedSrc: 'https://open.spotify.com/embed/playlist/0kedPZofh0gHZrj6i9RVjk?utm_source=generator&theme=0',
       artworkUrl: 'https://mosaic.scdn.co/300/ab67616d00001e022e60c813d04d2de52a7568e3ab67616d00001e023727747677b081c7d8c126f2ab67616d00001e02400c4b48052c255cb31d11a2ab67616d00001e02b11606d89d1fa2b48259e24f',
@@ -532,7 +533,11 @@
     const badge = $('extDockBadge');
     if (badge) { badge.textContent = t.source === 'spotify' ? 'SP' : 'SC'; badge.className = 'ext-dock-badge ' + (t.source === 'spotify' ? 'sp' : 'sc'); }
     const titleEl = $('extDockTitle');
-    if (titleEl) titleEl.textContent = (t.title || '외부 임베드') + (t.artist ? ' — ' + t.artist : '');
+    if (titleEl) {
+      const visibleTitle = String(t.title || '').replace(/[\u3164\u200b\s]/g, '');
+      const label = visibleTitle ? ((t.title || '') + (t.artist ? ' — ' + t.artist : '')) : (t.artist || (t.source === 'spotify' ? 'Spotify 플레이리스트' : '외부 임베드'));
+      titleEl.textContent = label;
+    }
     document.body.classList.add('ext-on');
     document.body.classList.toggle('ext-spotify', t.source === 'spotify');
   }
@@ -545,32 +550,170 @@
     document.body.classList.remove('ext-on', 'ext-spotify');
   }
 
-  /* 첫 실행 기본 임베드 트랙 시딩 (삭제 플래그: meta.sc_removed_ids) */
-  async function seedDefaultExternalTracks() {
+  /* ---------------------------------------------------------
+   * v3 공유 임베드 목록 (shared-embeds.json)
+   *  · 앱 실행 시 ./shared-embeds.json 을 받아 없는 공식 임베드를 자동 병합
+   *  · 오프라인/실패 시 내장 DEFAULT_EXTERNAL_TRACKS 폴백
+   *  · 삭제 플래그(meta.sc_removed_ids)에 있으면 재추가하지 않는다
+   *  · 공식 임베드 링크(SoundCloud·Spotify)만 주고받는다 — MP3 파일은 절대 포함되지 않음
+   * ------------------------------------------------------- */
+  const SHARED_EMBEDS_URL = './shared-embeds.json';
+  const SHARED_TITLE_FIX = '\u3164'; // ㅤ (U+3164 한글 채움 문자) — Spotify 플레이리스트 표시 이름
+  const SHARED_SPOTIFY_PLAYLIST_ID = '0kedPZofh0gHZrj6i9RVjk';
+
+  function simpleHash(s) {
+    let h = 0;
+    s = String(s || '');
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return Math.abs(h).toString(36);
+  }
+
+  /* 외부에서 받은 공유 목록 항목 하나를 안전하게 정규화 (공식 호스트만 허용) */
+  function normalizeSharedEmbedItem(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const source = raw.source === 'spotify' ? 'spotify' : raw.source === 'soundcloud' ? 'soundcloud' : '';
+    if (!source) return null;
+    let sourceUrl = String(raw.sourceUrl || '').trim();
+    let embedSrc = String(raw.embedSrc || '').trim();
+    let extId = String(raw.extId || '').trim();
+    let extType = String(raw.extType || '').trim();
+    if (source === 'spotify') {
+      const sp = sourceUrl ? parseSpotifyUrl(sourceUrl) : null;
+      if (sp) { extId = extId || sp.id; extType = extType || sp.type; sourceUrl = sp.sourceUrl; }
+      if (!embedSrc && extId) embedSrc = buildSpotifyEmbedSrc(extType || 'track', extId);
+      const em = /^https:\/\/open\.spotify\.com\/embed\/(track|album|playlist)\/([A-Za-z0-9]+)\/?(\?[^\s]*)?$/i.exec(embedSrc);
+      if (!em) return null;
+      extType = extType || em[1].toLowerCase();
+      extId = extId || em[2];
+      if (!sourceUrl) sourceUrl = 'https://open.spotify.com/' + em[1].toLowerCase() + '/' + em[2];
+    } else {
+      sourceUrl = normalizeScUrl(sourceUrl) || sourceUrl;
+      if (!embedSrc && sourceUrl) embedSrc = buildScEmbedSrc(sourceUrl);
+      if (!/^https:\/\/w\.soundcloud\.com\/player\//i.test(embedSrc)) return null;
+      if (!extId) {
+        try { const api = new URL(embedSrc).searchParams.get('url') || ''; const m = /tracks\/(\d+)/.exec(api); if (m) extId = m[1]; } catch (e) {}
+        if (!extId) { const m2 = /tracks%2F(\d+)/i.exec(embedSrc); if (m2) extId = m2[1]; }
+      }
+    }
+    if (!sourceUrl && !embedSrc) return null;
+    const rawTitle = typeof raw.title === 'string' ? raw.title : '';
+    let title = rawTitle.trim();
+    if (!title) title = rawTitle === SHARED_TITLE_FIX ? SHARED_TITLE_FIX : '제목 없음';
+    if (title.length > 200) title = title.slice(0, 200);
+    let artist = String(raw.artist || '').trim().slice(0, 200);
+    if (!artist) artist = source === 'spotify' ? (extType === 'playlist' ? 'Spotify 플레이리스트' : extType === 'album' ? 'Spotify 앨범' : 'Spotify') : '알 수 없음';
+    let artworkUrl = String(raw.artworkUrl || '').trim();
+    if (!/^https:\/\//i.test(artworkUrl)) artworkUrl = '';
+    let id = String(raw.id || '').trim();
+    if (!id) id = (source === 'spotify' ? 'sp-' : 'sc-') + 'shared-' + (extId || simpleHash(sourceUrl || embedSrc));
+    return {
+      id, source, title, artist,
+      sourceUrl: source === 'soundcloud' ? buildScApiPageOrSource(sourceUrl, embedSrc) : sourceUrl,
+      embedSrc, artworkUrl, extId, extType
+    };
+  }
+  /* SoundCloud: sourceUrl 이 없으면 임베드의 api url 에서 원본 트랙 링크를 유추 */
+  function buildScApiPageOrSource(sourceUrl, embedSrc) {
+    if (sourceUrl) return sourceUrl;
+    try {
+      const api = new URL(embedSrc).searchParams.get('url') || '';
+      const m = /api\.soundcloud\.com\/tracks\/(\d+)/.exec(api);
+      if (m) return 'https://api.soundcloud.com/tracks/' + m[1];
+    } catch (e) {}
+    return '';
+  }
+
+  function findSharedExisting(it) {
+    if (!it) return null;
+    return state.tracks.find((t) => isExtTrack(t) && (
+      (it.id && t.id === it.id) ||
+      (it.sourceUrl && t.sourceUrl === it.sourceUrl) ||
+      (t.source === it.source && it.extId && t.extId === it.extId)
+    )) || null;
+  }
+  function nextSharedTrackId(it) {
+    let id = it.id;
+    if (state.trackMap.has(id)) {
+      const holder = state.trackMap.get(id);
+      if (!(isExtTrack(holder) && ((it.sourceUrl && holder.sourceUrl === it.sourceUrl) || (holder.source === it.source && it.extId && holder.extId === it.extId)))) {
+        id = (it.source === 'spotify' ? 'sp-' : 'sc-') + 'shared-' + uid();
+      }
+    }
+    return id;
+  }
+  function trackFromSharedItem(it, addedAt, builtin) {
+    return {
+      id: nextSharedTrackId(it), source: it.source, title: it.title, artist: it.artist, album: '',
+      sourceUrl: it.sourceUrl || '', embedSrc: it.embedSrc || '', artworkUrl: it.artworkUrl || '',
+      extId: it.extId || '', extType: it.extType || '',
+      fileName: '', mime: it.source, size: 0, duration: 0,
+      addedAt, lastPlayedAt: null, playCount: 0, liked: false, lyrics: '', hasCover: false,
+      defaultExt: !!builtin, shared: true
+    };
+  }
+
+  /* '세' 로 저장돼 있던 Spotify 플레이리스트 제목을 'ㅤ'(U+3164)로 옮긴다 */
+  async function migrateSpotifyPlaylistTitle() {
+    let migrated = 0;
+    for (const t of state.tracks) {
+      if (!isExtTrack(t) || t.source !== 'spotify') continue;
+      const matches = (t.extId === SHARED_SPOTIFY_PLAYLIST_ID) || /0kedPZofh0gHZrj6i9RVjk/.test(t.sourceUrl || '') || /0kedPZofh0gHZrj6i9RVjk/.test(t.embedSrc || '');
+      if (matches && t.title === '세') {
+        t.title = SHARED_TITLE_FIX;
+        try { await idbPut('tracks', t); } catch (e) { console.warn('title migrate', e); }
+        migrated++;
+      }
+    }
+    return migrated;
+  }
+
+  async function syncSharedEmbeds() {
+    let res = null;
+    try {
+      const r = await fetch(SHARED_EMBEDS_URL + '?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) throw new Error('shared-embeds ' + r.status);
+      res = await r.json();
+    } catch (e) { console.warn('shared-embeds fetch 실패 — 내장 기본값 폴백', e); res = null; }
+
+    let list = [];
+    let source = 'builtin';
+    let updatedAt = '';
+    if (res && Array.isArray(res.items)) {
+      source = 'json';
+      updatedAt = String(res.updatedAt || '');
+      list = res.items.map(normalizeSharedEmbedItem).filter(Boolean);
+    } else {
+      source = 'builtin';
+      list = DEFAULT_EXTERNAL_TRACKS.map(normalizeSharedEmbedItem).filter(Boolean);
+    }
+
+    const migrated = await migrateSpotifyPlaylistTitle();
+
     let removed = [];
-    try { const m = await idbGet('meta', 'sc_removed_ids'); if (m && Array.isArray(m.value)) removed = m.value; } catch (e) {}
+    try { const m = await idbGet('meta', 'sc_removed_ids'); if (m && Array.isArray(m.value)) removed = m.value.slice(); } catch (e) {}
+
     const base = Date.now() - 10000;
-    let changed = false;
-    for (let i = 0; i < DEFAULT_EXTERNAL_TRACKS.length; i++) {
-      const def = DEFAULT_EXTERNAL_TRACKS[i];
-      if (removed.indexOf(def.id) >= 0) continue;
-      const exists = state.tracks.some((t) => isExtTrack(t) && (t.id === def.id || (t.sourceUrl && t.sourceUrl === def.sourceUrl)));
-      if (exists) continue;
-      const track = {
-        id: def.id, source: def.source, title: def.title, artist: def.artist, album: '',
-        sourceUrl: def.sourceUrl, embedSrc: def.embedSrc, artworkUrl: def.artworkUrl || '',
-        extId: def.extId || '', extType: def.extType || '',
-        fileName: '', mime: def.source, size: 0, duration: 0,
-        addedAt: base + (DEFAULT_EXTERNAL_TRACKS.length - i) * 1000,
-        lastPlayedAt: null, playCount: 0, liked: false, lyrics: '', hasCover: false, defaultExt: true
-      };
-      try { await idbPut('tracks', track); } catch (e) { console.warn('seed ext', e); }
+    let added = 0, skippedRemoved = 0;
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (removed.indexOf(it.id) >= 0) { skippedRemoved++; continue; }
+      const ex = findSharedExisting(it);
+      if (ex) {
+        // 한 번 공유 목록에서 받은 기본 임베드 표시(삭제 시 재추가 방지용)
+        if (!ex.shared && (ex.id === it.id || (DEFAULT_EXTERNAL_TRACKS.some((d) => d.id === ex.id)))) { ex.shared = true; try { await idbPut('tracks', ex); } catch (e) {} }
+        continue;
+      }
+      const track = trackFromSharedItem(it, base + (list.length - i) * 1000, source !== 'json');
+      try { await idbPut('tracks', track); } catch (e) { console.warn('shared embed add', e); }
       state.tracks.push(track);
       state.trackMap.set(track.id, track);
-      changed = true;
+      added++;
     }
-    if (changed) sortTracks();
+    if (added) sortTracks();
+    state.sharedMeta = { source, updatedAt, count: list.length, added, migrated, skippedRemoved };
+    return state.sharedMeta;
   }
+
   async function rememberDefaultExtRemoved(id) {
     try {
       const m = await idbGet('meta', 'sc_removed_ids');
@@ -580,7 +723,80 @@
     } catch (e) { console.warn('removed flag', e); }
   }
   function isDefaultExtTrack(t) {
-    return !!(t && (t.defaultExt || DEFAULT_EXTERNAL_TRACKS.some((d) => d.id === t.id)));
+    return !!(t && (t.defaultExt || t.shared || DEFAULT_EXTERNAL_TRACKS.some((d) => d.id === t.id)));
+  }
+
+  /* ---------- 공유 목록 내보내기 / 가져오기 (공식 임베드 링크만, MP3 파일 절대 제외) ---------- */
+  function buildSharedEmbedsPayload() {
+    const items = state.tracks.filter(isExtTrack).map((t) => ({
+      id: t.id, source: t.source, title: t.title || '', artist: t.artist || '',
+      sourceUrl: t.sourceUrl || '', embedSrc: t.embedSrc || '', artworkUrl: t.artworkUrl || '',
+      extId: t.extId || '', extType: t.extType || ''
+    }));
+    return {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      app: 'gini-music',
+      note: '기니 뮤직 공유 임베드 목록 — SoundCloud·Spotify 공식 임베드 링크만 담겨 있어요. MP3 음원 파일은 포함되지 않습니다.',
+      items
+    };
+  }
+  async function exportSharedEmbeds() {
+    const payload = buildSharedEmbedsPayload();
+    const text = JSON.stringify(payload, null, 2);
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); copied = true; }
+    } catch (e) { copied = false; }
+    try {
+      const blob = new Blob([text], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'gini-shared-embeds-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(a.href); } catch (e) {} }, 4000);
+    } catch (e) { console.warn('shared export download', e); }
+    const n = payload.items.length;
+    toast(n ? '📤 공유 임베드 ' + n + '개 내보냈어요 (' + (copied ? 'JSON 복사·다운로드' : 'JSON 다운로드') + ') — MP3 파일은 포함되지 않아요'
+           : '내보낼 공식 임베드가 없어요');
+    return payload;
+  }
+  async function importSharedEmbedsText(text) {
+    let data = null;
+    try { data = JSON.parse(String(text || '')); } catch (e) { toast('공유 목록 JSON을 읽을 수 없어요'); return null; }
+    const rawItems = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : null);
+    if (!rawItems) { toast('공유 임베드 목록 파일이 아니에요 (items 배열 없음)'); return null; }
+    const items = rawItems.map(normalizeSharedEmbedItem).filter(Boolean);
+    if (!items.length) { toast('가져올 수 있는 공식 임베드 링크가 없어요'); return null; }
+    let removed = [];
+    try { const m = await idbGet('meta', 'sc_removed_ids'); if (m && Array.isArray(m.value)) removed = m.value.slice(); } catch (e) {}
+    const base = Date.now();
+    let added = 0, updated = 0;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (findSharedExisting(it)) { updated++; continue; }
+      const track = trackFromSharedItem(it, base + (items.length - i) * 1000, false);
+      try { await idbPut('tracks', track); } catch (e) { console.warn('shared import add', e); }
+      state.tracks.push(track);
+      state.trackMap.set(track.id, track);
+      added++;
+    }
+    const importedIds = new Set(items.map((it) => it.id));
+    if (removed.some((id) => importedIds.has(id))) {
+      try { await idbPut('meta', { key: 'sc_removed_ids', value: removed.filter((id) => !importedIds.has(id)) }); } catch (e) {}
+    }
+    if (added) sortTracks();
+    refreshAll();
+    toast('📥 공유 목록에서 임베드 ' + added + '개를 가져왔어요' + (updated ? ' · 이미 있던 ' + updated + '개 유지' : '') + ' (MP3 파일 없음)');
+    return { added, updated, total: items.length };
+  }
+  async function importSharedEmbedsFile(file) {
+    if (!file) return null;
+    let text = '';
+    try { text = await file.text(); } catch (e) { toast('파일을 읽을 수 없어요'); return null; }
+    return importSharedEmbedsText(text);
   }
 
   /* =========================================================
@@ -602,13 +818,14 @@
   /* =========================================================
    * 5. 트랙 행 템플릿
    * ======================================================= */
+  const eqOverlay = (cur) => (cur ? '<span class="t-eq" aria-hidden="true"><i></i><i></i><i></i></span>' : '');
   function trackRow(t, opts) {
     opts = opts || {};
     const cur = state.currentId === t.id;
     return '<li class="trow' + (cur ? ' is-cur' : '') + (isExtTrack(t) ? ' is-ext' : '') + '" data-id="' + t.id + '">' +
       (opts.rank ? '<span class="rank' + (opts.rank <= 3 ? ' is-top' : '') + '">' + opts.rank + '</span>' : '') +
       '<button type="button" class="trow-main" data-act="play-row" data-id="' + t.id + '" data-ctx="' + esc(opts.ctx || '') + '">' +
-        '<span class="trow-cover">' + coverInner(t) + '</span>' +
+        '<span class="trow-cover">' + coverInner(t) + eqOverlay(cur) + '</span>' +
         '<span class="trow-text">' + trackTitleHtml(t) + '<span class="trow-sub">' + esc(trackSubText(t)) + '</span></span>' +
       '</button>' +
       '<span class="trow-dur">' + trackDurText(t) + '</span>' +
@@ -621,7 +838,7 @@
     const cur = state.currentId === t.id;
     return '<li class="trow' + (cur ? ' is-cur' : '') + (isExtTrack(t) ? ' is-ext' : '') + '" data-id="' + t.id + '">' +
       '<button type="button" class="trow-main" data-act="play-row" data-id="' + t.id + '" data-ctx="pl:' + pl.id + '">' +
-        '<span class="trow-cover">' + coverInner(t) + '</span>' +
+        '<span class="trow-cover">' + coverInner(t) + eqOverlay(cur) + '</span>' +
         '<span class="trow-text">' + trackTitleHtml(t) + '<span class="trow-sub">' + esc(trackSubText(t)) + '</span></span>' +
       '</button>' +
       '<span class="trow-dur">' + trackDurText(t) + '</span>' +
@@ -644,21 +861,27 @@
     const totalBytes = tracks.reduce((a, t) => a + (t.size || 0), 0);
 
     $('homeHero').innerHTML =
-      '<div class="hero"><div class="hero-glow"></div><div class="hero-inner">' +
-        '<div class="hero-kicker">LOCAL · PRIVATE · OFFLINE</div>' +
-        '<div><h1 class="hero-title">내 폰에 담은 음원만으로<br>듣는 나만의 플레이어</h1>' +
-        '<p class="hero-sub">MP3 · M4A · WAV · FLAC · OGG · AAC 파일을 올리면 이 브라우저에만 저장돼. 인터넷 없이도, 계정 없이도 재생! SoundCloud · Spotify 링크도 공식 임베드로 앱 안에서 바로 들어.</p></div>' +
-        '<div class="hero-stats">' +
-          '<div class="stat"><b>' + n + '곡</b><span>내 음악</span></div>' +
-          '<div class="stat"><b>' + liked + '곡</b><span>좋아요</span></div>' +
-          '<div class="stat"><b>' + fmtDurLong(totalSec) + '</b><span>총 재생시간</span></div>' +
-          '<div class="stat"><b>' + fmtBytes(totalBytes) + '</b><span>저장 용량</span></div>' +
+      '<div class="hero"><div class="hero-inner">' +
+        '<div class="hero-card">' +
+          '<div class="hero-cover"><img src="./icon-512.png" alt="" width="118" height="118" decoding="async"></div>' +
+          '<div class="hero-info">' +
+            '<div class="hero-kicker">LOCAL · PRIVATE · OFFLINE</div>' +
+            '<h1 class="hero-title">내 폰에 담은 음원만으로 듣는 나만의 플레이어</h1>' +
+            '<p class="hero-sub">기니 뮤직' + (n ? ' · ' + n + '곡' : '') + '</p>' +
+            '<p class="hero-desc">MP3 · M4A · WAV · FLAC · OGG · AAC 파일을 올리면 이 브라우저에만 저장돼. 인터넷 없이도, 계정 없이도 재생! SoundCloud · Spotify 링크도 공식 임베드로 앱 안에서 바로 들어.</p>' +
+          '</div>' +
         '</div>' +
         '<div class="hero-actions">' +
           '<button type="button" class="btn btn-primary" data-act="add-files"><svg class="ic" aria-hidden="true"><use href="#i-plus"></use></svg>내 폰 파일 추가</button>' +
-          '<button type="button" class="btn btn-ghost" data-act="ext-add">＋ 외부 링크 추가 (사클 / 스포티파이)</button>' +
-          (n ? '<button type="button" class="btn btn-ghost" data-act="play-all"><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg>전체 재생</button>' +
-               '<button type="button" class="btn btn-ghost" data-act="shuffle-all"><svg class="ic" aria-hidden="true"><use href="#i-shuffle"></use></svg>셔플</button>' : '') +
+          '<button type="button" class="btn btn-ghost" data-act="ext-add">＋ 외부 링크 추가</button>' +
+        '</div>' +
+        '<div class="hero-dots" aria-label="내 음악 요약">' +
+          '<span class="hero-dot"><b>' + n + '곡</b>내 음악</span>' +
+          '<span class="hero-dot"><b>' + liked + '곡</b>좋아요</span>' +
+          '<span class="hero-dot"><b>' + fmtDurLong(totalSec) + '</b>총 재생시간</span>' +
+          '<span class="hero-dot"><b>' + fmtBytes(totalBytes) + '</b>저장 용량</span>' +
+          (n ? '<button type="button" class="hero-dot is-on" data-act="play-all"><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>전체 재생</span></button>' +
+               '<button type="button" class="hero-dot" data-act="shuffle-all"><svg class="ic" aria-hidden="true"><use href="#i-shuffle"></use></svg><span>셔플</span></button>' : '') +
         '</div>' +
       '</div></div>';
 
@@ -1125,7 +1348,7 @@
     if (pbPlayBtn) pbPlayBtn.setAttribute('aria-label', ext ? '지금 재생 화면에서 임베드 플레이어 크게 보기' : '재생');
     if (!t) {
       $('pbTitle').textContent = '재생할 곡을 골라 봐';
-      $('pbArtist').textContent = state.tracks.length ? '＋ 외부 링크 추가 (사클 / 스포티파이)' : '기니 뮤직';
+      $('pbArtist').textContent = state.tracks.length ? '＋ 외부 링크 추가' : '기니 뮤직';
       $('pbCover').innerHTML = '<span class="cov-fallback" aria-hidden="true">♪</span>';
       $('npTitle').textContent = '재생할 곡이 없어';
       $('npArtist').textContent = '＋ 내 폰 파일 추가로 시작해 봐';
@@ -1133,7 +1356,8 @@
       $('npArtWrap').innerHTML = '<span class="cov-fallback" aria-hidden="true">♪</span>';
       $('npBg').style.backgroundImage = '';
       $('pbLike').classList.remove('is-on');
-      $('npLike').classList.remove('is-on');
+      if ($('npLike')) $('npLike').classList.remove('is-on');
+      $('npLikeM').classList.remove('is-on');
       $('npLyrics').hidden = true;
       $('seekNp').value = 0;
       $('npCur').textContent = '0:00'; $('npDur').textContent = '0:00';
@@ -1162,8 +1386,11 @@
     $('npBg').style.backgroundImage = coverUrl ? 'url("' + coverUrl + '")' : '';
     $('pbLike').classList.toggle('is-on', !!t.liked);
     $('pbLike').setAttribute('aria-pressed', t.liked ? 'true' : 'false');
-    $('npLike').classList.toggle('is-on', !!t.liked);
-    $('npLike').setAttribute('aria-pressed', t.liked ? 'true' : 'false');
+    ['npLike', 'npLikeM'].forEach((id) => {
+      const b = $(id); if (!b) return;
+      b.classList.toggle('is-on', !!t.liked);
+      b.setAttribute('aria-pressed', t.liked ? 'true' : 'false');
+    });
     $('npSpeedTxt').textContent = (Number(state.settings.speed) || 1).toFixed(2).replace(/0$/, '').replace(/\.$/, '.0') + 'x';
     document.title = (t.title || '제목 없음') + ' — 기니 뮤직';
     updateLyricsUI();
@@ -1191,6 +1418,8 @@
     box.hidden = !show;
     $('npLyricsBtn').classList.toggle('is-on', show);
     $('npLyricsBtn').setAttribute('aria-pressed', show ? 'true' : 'false');
+    $('npLyricsBtn').setAttribute('aria-selected', show ? 'true' : 'false');
+    $('npLyricsBtn').classList.toggle('is-on', show);
     updateLyricsUI();
     if (show) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
@@ -1637,7 +1866,16 @@
     } else {
       html += '<div class="ext-msg">아직 불러온 링크가 없어요. 링크를 붙여 넣고 <b>정보 불러오기</b>를 눌러 줘.</div>';
     }
+    html += '<div class="share-box">' +
+        '<b>📤📥 공유 임베드 목록</b> — 친구와 공식 임베드 링크 목록을 주고받아요. <b>MP3 음원 파일은 절대 포함되지 않아요.</b>' +
+        '<div class="share-row">' +
+          '<button type="button" class="btn btn-ghost btn-sm" id="extShareExportBtn">📤 공유 목록 내보내기</button>' +
+          '<button type="button" class="btn btn-ghost btn-sm" id="extShareImportBtn">📥 공유 목록 가져오기</button>' +
+        '</div>' +
+      '</div>';
     body.innerHTML = html;
+    if ($('extShareExportBtn')) $('extShareExportBtn').addEventListener('click', exportSharedEmbeds);
+    if ($('extShareImportBtn')) $('extShareImportBtn').addEventListener('click', () => $('sharedFileInput').click());
 
     const urlInput = $('extUrlInput');
     if (urlInput) {
@@ -2226,8 +2464,12 @@
   async function clearAllData() {
     try {
       await idbClear('tracks'); await idbClear('audio'); await idbClear('covers'); await idbClear('playlists');
-      // 기본 임베드 트랙도 다시 자동 추가되지 않도록 삭제 플래그 저장
-      await idbPut('meta', { key: 'sc_removed_ids', value: DEFAULT_EXTERNAL_TRACKS.map((d) => d.id) });
+      // 기본/공유 임베드 트랙도 다시 자동 추가되지 않도록 삭제 플래그 저장
+      const removedIds = Array.from(new Set([].concat(
+        DEFAULT_EXTERNAL_TRACKS.map((d) => d.id),
+        state.tracks.filter(isExtTrack).map((t) => t.id)
+      )));
+      await idbPut('meta', { key: 'sc_removed_ids', value: removedIds });
     } catch (e) { console.warn(e); }
     state.coverUrls.forEach((u) => { try { URL.revokeObjectURL(u); } catch (e) {} });
     state.coverUrls.clear();
@@ -2342,7 +2584,7 @@
    * ======================================================= */
   function exportBackup() {
     const data = {
-      app: 'gini-music', version: 2, exportedAt: new Date().toISOString(),
+      app: 'gini-music', version: 3, exportedAt: new Date().toISOString(),
       note: '메타데이터 백업입니다. 음원 파일 자체는 포함되지 않으며 기기에 그대로 남습니다. 외부 임베드 트랙은 링크 정보로 다시 붙습니다.',
       tracks: state.tracks.map((t) => ({
         id: t.id, fileName: t.fileName || '', size: t.size || 0,
@@ -2350,7 +2592,7 @@
         liked: !!t.liked, lyrics: t.lyrics || '', playCount: t.playCount || 0,
         lastPlayedAt: t.lastPlayedAt || null, addedAt: t.addedAt || 0, duration: t.duration || 0,
         source: t.source || 'local', sourceUrl: t.sourceUrl || '', embedSrc: t.embedSrc || '',
-        artworkUrl: t.artworkUrl || '', extId: t.extId || '', extType: t.extType || '', defaultExt: !!t.defaultExt
+        artworkUrl: t.artworkUrl || '', extId: t.extId || '', extType: t.extType || '', defaultExt: !!t.defaultExt, shared: !!t.shared
       })),
       playlists: state.playlists.map((p) => ({
         id: p.id, name: p.name, memo: p.memo || '', trackIds: (p.trackIds || []).slice(),
@@ -2383,7 +2625,7 @@
           extId: bt.extId || '', extType: bt.extType || '',
           fileName: '', mime: bt.source, size: 0, duration: 0,
           addedAt: bt.addedAt || Date.now(), lastPlayedAt: bt.lastPlayedAt || null, playCount: bt.playCount || 0,
-          liked: !!bt.liked, lyrics: bt.lyrics || '', hasCover: false, defaultExt: !!bt.defaultExt
+          liked: !!bt.liked, lyrics: bt.lyrics || '', hasCover: false, defaultExt: !!bt.defaultExt, shared: !!bt.shared
         };
         state.tracks.push(t);
         state.trackMap.set(t.id, t);
@@ -2567,6 +2809,14 @@
       if (f) importBackupFile(f);
       $('backupFileInput').value = '';
     });
+    /* v3 공유 임베드 목록 내보내기 / 가져오기 */
+    $('shareExportBtn').addEventListener('click', exportSharedEmbeds);
+    $('shareImportBtn').addEventListener('click', () => $('sharedFileInput').click());
+    $('sharedFileInput').addEventListener('change', () => {
+      const f = $('sharedFileInput').files && $('sharedFileInput').files[0];
+      if (f) importSharedEmbedsFile(f);
+      $('sharedFileInput').value = '';
+    });
     $('storageRefreshBtn').addEventListener('click', renderStorage);
     $('clearAllBtn').addEventListener('click', async () => {
       const ok = await confirmDialog({
@@ -2614,7 +2864,9 @@
     $('npNext').addEventListener('click', () => nextTrack(false));
     $('npShuffle').addEventListener('click', toggleShuffle);
     $('npRepeat').addEventListener('click', cycleRepeat);
-    $('npLike').addEventListener('click', toggleLikeCurrent);
+    if ($('npLike')) $('npLike').addEventListener('click', toggleLikeCurrent);
+    if ($('npLikeM')) $('npLikeM').addEventListener('click', toggleLikeCurrent);
+    if ($('npPlBtnM')) $('npPlBtnM').addEventListener('click', () => { if (state.currentId) { plPickTrackId = state.currentId; openSheet('plPickSheet'); } else toast('재생 중인 곡이 없어요'); });
     $('npEdit').addEventListener('click', () => { if (state.currentId) openTrackEdit(state.currentId, false); else toast('재생 중인 곡이 없어요'); });
     $('npPlBtn').addEventListener('click', () => { if (state.currentId) { plPickTrackId = state.currentId; openSheet('plPickSheet'); } else toast('재생 중인 곡이 없어요'); });
     $('npEqBtn').addEventListener('click', () => openSheet('fxSheet'));
@@ -2795,7 +3047,8 @@
     });
     state.tracks = (tracks || []).slice();
     sortTracks();
-    await seedDefaultExternalTracks();
+    /* v3: ./shared-embeds.json 공유 목록 동기화(+ '세'→'ㅤ' 제목 마이그레이션) — 실패 시 내장 기본값 폴백 */
+    try { await syncSharedEmbeds(); } catch (e) { console.warn('syncSharedEmbeds', e); }
     state.playlists = (playlists || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     state.queue = sortTracksBy(state.settings.allSort || 'added').map((t) => t.id);
     state.qi = -1;
