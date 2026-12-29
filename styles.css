@@ -620,6 +620,105 @@ input[type="range"].slider::-moz-range-thumb { width: 16px; height: 16px; border
   .theme-grid { max-width: 480px; }
 }
 
+/* ---------- 외부 공식 임베드 (SoundCloud · Spotify) ---------- */
+.ext-badge {
+  display: inline-block; margin-right: 5px; padding: 0 5px; border-radius: 6px;
+  font-size: 9.5px; font-weight: 800; letter-spacing: .04em; line-height: 1.55;
+  vertical-align: 1px; color: #fff; background: #ff5500;
+}
+.ext-badge.sc { background: #ff5500; color: #fff; }
+.ext-badge.sp { background: #1db954; color: #04130a; }
+.ext-cov { font-size: 18px !important; font-weight: 800; letter-spacing: -.02em; }
+.ext-cov.sc-cov { color: #ff8a4c !important; }
+.ext-cov.sp-cov { color: #1ed760 !important; }
+.np-art-wrap .ext-cov { font-size: 76px !important; }
+.empty-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.empty-actions .btn { margin: 0; }
+
+.ext-add-intro { margin: 2px 2px 4px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.ext-msg {
+  margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(255, 255, 255, .05); font-size: 12px; line-height: 1.55; color: var(--muted);
+}
+.ext-msg.is-err { background: rgba(255, 141, 134, .12); color: var(--danger); }
+.ext-msg b { color: var(--text); }
+.ext-preview {
+  display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px;
+  border-radius: 14px; background: rgba(255, 255, 255, .045); border: 1px solid var(--line-2);
+}
+.ext-preview-art { width: 56px; height: 56px; flex: none; border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.ext-preview-art img { width: 100%; height: 100%; object-fit: cover; }
+.ext-preview-art .cov-fallback { width: 100%; height: 100%; font-size: 20px; }
+.ext-preview-txt { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.ext-preview-head { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ext-preview-head .ext-badge { margin-right: 0; flex: none; }
+.ext-preview-txt b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ext-preview-txt small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow-x: hidden; text-overflow: ellipsis; }
+.ext-preview-url { color: var(--dim) !important; }
+.ext-add-actions { display: flex; gap: 8px; margin-top: 16px; }
+.ext-add-actions .btn { flex: 1; }
+
+/* 하단 미니 임베드 도크 (지금 재생 닫힘 상태) */
+.ext-dock {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--pb-h) + var(--tab-h) + var(--safe-b) + 3px);
+  width: min(100%, 560px); z-index: 44;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px 10px 7px;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--line-2); border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -12px 34px rgba(0, 0, 0, .5);
+}
+.ext-dock[hidden] { display: none !important; }
+.ext-dock-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ext-dock-badge {
+  flex: none; padding: 0 5px; height: 18px; line-height: 18px; border-radius: 6px;
+  font-size: 9.5px; font-weight: 800; letter-spacing: .04em; color: #fff; background: #ff5500;
+}
+.ext-dock-badge.sp { background: #1db954; color: #04130a; }
+.ext-dock-title { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ext-dock-btn {
+  flex: none; height: 26px; padding: 0 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  color: var(--accent); background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.ext-dock-close { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+.ext-dock-close .ic { width: 16px; height: 16px; }
+.ext-frame-wrap { border-radius: 12px; overflow: hidden; background: #000; }
+.ext-frame-wrap iframe.ext-frame { display: block; width: 100%; height: 152px; border: 0; }
+.ext-note { margin: 0; font-size: 10px; line-height: 1.45; color: var(--dim); }
+
+/* 지금 재생 열림 상태: 같은 iframe 을 풀스크린 「지금 재생」 안으로 (재로드 없이 CSS 로만 이동) */
+body.np-open .ext-dock {
+  bottom: auto;
+  top: calc(var(--safe-t) + 58px);
+  z-index: 82;
+  width: min(calc(100vw - 36px), 520px);
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  padding: 8px 10px 6px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .55);
+}
+body.np-open .ext-dock-btn, body.np-open .ext-dock-close { display: none; }
+body.np-open .ext-dock .ext-frame-wrap iframe.ext-frame { height: 300px; }
+body.np-open .ext-dock.is-spotify:not(.is-spotify-long) .ext-frame-wrap iframe.ext-frame { height: 352px; }
+body.np-open .ext-dock.is-spotify-long .ext-frame-wrap iframe.ext-frame { height: min(520px, 65vh); }
+
+body.is-ext .np-body { padding-top: calc(var(--safe-t) + 416px); }
+body.is-ext.sp-track .np-body { padding-top: calc(var(--safe-t) + 468px); }
+body.is-ext.sp-long .np-body { padding-top: calc(var(--safe-t) + min(520px, 65vh) + 112px); }
+body.is-ext .np-art-stage, body.is-ext .np-viz-wrap, body.is-ext .np-seek,
+body.is-ext .np-tools, body.is-ext .np-lyrics { display: none !important; }
+body.is-ext #npPlay { visibility: hidden; pointer-events: none; }
+
+body.ext-on:not(.np-open) .main { padding-bottom: calc(var(--pb-h) + var(--tab-h) + var(--safe-b) + 262px); }
+body.ext-on:not(.np-open) .toast { bottom: calc(var(--pb-h) + var(--tab-h) + var(--safe-b) + 240px); }
+body.is-ext #pbPlay .ic-play { display: none; }
+body.is-ext #pbPlay::after { content: "\2197"; font-size: 17px; font-weight: 800; line-height: 1; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }

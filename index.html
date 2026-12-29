@@ -63,6 +63,7 @@
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M11 3.2h2v8.9l3.1-3.1 1.4 1.4L12 15.9l-5.5-5.5 1.4-1.4 3.1 3.1V3.2zM5.2 18.6h13.6v2H5.2v-2z"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M11 20.8h2v-8.9l3.1 3.1 1.4-1.4L12 8.1l-5.5 5.5 1.4 1.4 3.1-3.1v8.9zM5.2 3.4h13.6v2H5.2v-2z"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 5h7l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M18.6 10.2A6.2 6.2 0 0 0 6.7 8.7 4.7 4.7 0 0 0 6.5 18h11.7a4 4 0 0 0 .4-7.8z"/></symbol>
 </svg>
 
 <div class="app" id="app">
@@ -90,7 +91,7 @@
       </div>
       <div class="privacy-note" role="note">
         <svg class="ic" aria-hidden="true"><use href="#i-lock"></use></svg>
-        <p><strong>완전 프라이빗</strong> — 음원 파일은 이 기기 브라우저(IndexedDB)에만 저장되며 외부로 전송되지 않습니다. 계정도, 서버 업로드도, 광고도 없어요.</p>
+        <p><strong>완전 프라이빗</strong> — 음원 파일은 이 기기 브라우저(IndexedDB)에만 저장되며 외부로 전송되지 않습니다. SoundCloud · Spotify 링크는 각 서비스의 <strong>공식 임베드 플레이어</strong>로만 재생돼요. 계정도, 서버 업로드도, 광고도 없어요.</p>
       </div>
     </section>
 
@@ -99,6 +100,13 @@
       <div id="libraryIndex">
         <div class="page-head"><h1>보관함</h1><p class="page-sub" id="librarySub">좋아요한 곡과 나만의 플레이리스트</p></div>
         <div class="lib-stats" id="libStats" aria-label="내 음악 요약"></div>
+        <section class="lib-card ext-add-card" aria-labelledby="extAddTitle">
+          <div class="lib-card-head">
+            <h2 id="extAddTitle">☁️ 사클 · 스포티파이 임베드</h2>
+            <button type="button" class="btn btn-primary btn-sm" data-act="ext-add">＋ 외부 링크 추가</button>
+          </div>
+          <p class="hint">SoundCloud · Spotify 링크를 붙여 넣으면 <b>앱 안에서 공식 임베드 플레이어로 바로 재생</b>해요. 플레이리스트에도 로컬 곡과 같이 담을 수 있어요.</p>
+        </section>
         <section class="lib-card" aria-labelledby="likedTitle">
           <div class="lib-card-head">
             <h2 id="likedTitle">❤️ 좋아요한 곡 <small id="likedCount">0곡</small></h2>
@@ -196,8 +204,9 @@
         <div class="lib-card-head"><h2>🔒 개인정보 · 오프라인</h2></div>
         <ul class="info-list">
           <li>음원 파일은 <b>이 기기 브라우저(IndexedDB)</b>에만 저장되며 외부로 전송되지 않습니다.</li>
+          <li>SoundCloud · Spotify 링크는 각 서비스의 <b>공식 oEmbed / iframe 임베드 플레이어</b>만 사용해요. 음원 추출·프록시 없음.</li>
           <li>계정 · 로그인 · 추적 · 광고 없음. 서버에 무엇도 올리지 않아요.</li>
-          <li>앱 셸(HTML·CSS·JS·아이콘)만 캐시해 인터넷이 없어도 열립니다.</li>
+          <li>앱 셸(HTML·CSS·JS·아이콘)만 캐시해 인터넷이 없어도 열립니다. (임베드 곡 재생은 인터넷 필요)</li>
           <li>브라우저 데이터를 지우면 저장한 음원도 함께 사라지니 주의하세요.</li>
         </ul>
       </section>
@@ -205,13 +214,14 @@
       <section class="lib-card">
         <div class="lib-card-head"><h2>ℹ️ 정보</h2></div>
         <div class="about-row"><span>앱</span><strong>기니 뮤직</strong></div>
-        <div class="about-row"><span>버전</span><strong>v1.0</strong></div>
-        <div class="about-row"><span>방식</span><strong>로컬 전용 PWA · IndexedDB</strong></div>
+        <div class="about-row"><span>버전</span><strong>v2.0</strong></div>
+        <div class="about-row"><span>방식</span><strong>로컬 PWA · IndexedDB · 외부 공식 임베드</strong></div>
         <button type="button" class="btn btn-ghost btn-sm btn-block danger" id="clearAllBtn">모든 곡·플리 지우기</button>
       </section>
     </section>
 
     <p class="foot-note">기니 뮤직 · 음원 파일은 이 기기에만 저장됩니다</p>
+    <p class="foot-note">SoundCloud · Spotify 임베드 곡은 각 서비스의 공식 플레이어로 재생됩니다</p>
   </main>
 
   <!-- 미니 플레이어 -->
@@ -347,6 +357,15 @@
   </div>
 </div>
 
+<!-- 바텀 시트: 외부 링크 추가 (사클 / 스포티파이) -->
+<div class="sheet" id="extAddSheet" role="dialog" aria-modal="true" aria-labelledby="extAddSheetTitle" aria-hidden="true">
+  <div class="sheet-backdrop" data-close-sheet="extAddSheet"></div>
+  <div class="sheet-panel sheet-tall">
+    <div class="sheet-head"><h2 id="extAddSheetTitle">＋ 외부 링크 추가</h2><button type="button" class="icon-btn" data-close-sheet="extAddSheet" aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button></div>
+    <div class="sheet-body" id="extAddBody"></div>
+  </div>
+</div>
+
 <!-- 바텀 시트: 곡 메뉴 -->
 <div class="sheet" id="trackMenuSheet" role="dialog" aria-modal="true" aria-labelledby="tmTitle" aria-hidden="true">
   <div class="sheet-backdrop" data-close-sheet="trackMenuSheet"></div>
@@ -380,6 +399,18 @@
   <div class="sheet-panel sheet-narrow">
     <div class="sheet-body" id="confirmBody"></div>
   </div>
+</div>
+
+<!-- 외부 공식 임베드 도크 (하단 미니 ↔ 지금 재생) -->
+<div class="ext-dock" id="extDock" hidden aria-label="공식 임베드 플레이어">
+  <div class="ext-dock-head">
+    <span class="ext-dock-badge" id="extDockBadge">SC</span>
+    <span class="ext-dock-title" id="extDockTitle">공식 임베드 플레이어</span>
+    <button type="button" class="ext-dock-btn" id="extDockOpen" aria-label="지금 재생 화면으로 크게 보기">크게 보기</button>
+    <button type="button" class="ext-dock-close" id="extDockClose" aria-label="임베드 플레이어 닫기"><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button>
+  </div>
+  <div class="ext-frame-wrap" id="extFrameWrap"></div>
+  <p class="ext-note">공식 SoundCloud / Spotify 임베드 재생 · EQ/808·오프라인은 로컬 파일 전용 (Spotify는 브라우저 로그인 시 풀곡, 미로그인 시 30초 미리듣기)</p>
 </div>
 
 <!-- 토스트 -->

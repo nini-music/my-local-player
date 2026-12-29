@@ -1,12 +1,12 @@
-/* 기니 뮤직 — 오프라인 앱 셸 Service Worker (gini-music-v1)
+/* 기니 뮤직 — 오프라인 앱 셸 Service Worker (gini-music-v2)
  *
  * · 앱 셸(HTML·CSS·JS·manifest·아이콘)만 캐시한다.
- * · 오디오/비디오 요청, Range 요청, blob:·data: URL 은 절대 가로채지 않는다.
- *   (음원은 IndexedDB → blob URL 로 재생되므로 네트워크를 타지 않는다)
+ * · 오디오/비디오 요청, Range 요청, blob:·data: URL, 외부 도메인(SoundCloud·Spotify 임베드 등)은
+ *   절대 가로채지 않는다. (음원은 IndexedDB → blob URL 로 재생되므로 네트워크를 타지 않는다)
  * · 페이지 이동(navigation)은 network-first, 오프라인이면 캐시된 셸.
  * · 정적 셸 자산은 cache-first.
  */
-var CACHE_NAME = 'gini-music-v1';
+var CACHE_NAME = 'gini-music-v2';
 var SHELL = [
   './',
   './index.html',
