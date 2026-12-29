@@ -1,5 +1,7 @@
 /* 기니 뮤직 — 오프라인 앱 셸 Service Worker (gini-music-v3)
  *
+ * · [v3.0.1] 셸 설치 시 cache:'reload' 로 받아 GitHub Pages HTTP 캐시(10분)의 옛 CSS·JS가
+ *   새 캐시에 들어가지 않게 한다. (v2 → v3 첫 업그레이드 화면 섞임 방지)
  * · 앱 셸(HTML·CSS·JS·manifest·아이콘·shared-embeds.json)만 캐시한다.
  * · shared-embeds.json(공유 임베드 목록)은 network-first — 온라인이면 최신 목록을 받아
  *   캐시도 갱신하고, 오프라인이면 캐시된 목록을 돌려준다. 새로고침 한 번에 최신 반영.
@@ -25,7 +27,7 @@ var AUDIO_RE = /\.(mp3|m4a|mp4|aac|wav|flac|ogg|oga|opus|weba|webm)$/i;
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(SHELL);
+      return cache.addAll(SHELL.map(function (u) { return new Request(u, { cache: 'reload' }); }));
     }).then(function () { return self.skipWaiting(); })
   );
 });

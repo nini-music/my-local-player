@@ -3065,6 +3065,16 @@
     /* Service Worker 등록 (앱 셸 오프라인 캐시) */
     if ('serviceWorker' in navigator) {
       const registerSW = () => {
+        /* v3.0.1: 구버전(v2) SW가 캐시한 옛 CSS·JS로 첫 화면이 섞이지 않게, 새 SW가 제어권을 가져오면 한 번만 새로고침 */
+        const hadController = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController) return;
+          try {
+            if (sessionStorage.getItem('gini_sw_reloaded') === '1') return;
+            sessionStorage.setItem('gini_sw_reloaded', '1');
+          } catch (e) {}
+          location.reload();
+        });
         navigator.serviceWorker.register('./sw.js').then((reg) => {
           try { reg.update(); } catch (e) {}
           document.addEventListener('visibilitychange', () => {
